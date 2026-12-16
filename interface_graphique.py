@@ -5,9 +5,10 @@ Lancer : python interface_graphique.py
 - Le jeu s'ouvre en plein écran sur le menu ABD GAME.
 - Échap : revenir au menu (ou quitter depuis le menu).
 - F11 : activer / désactiver le plein écran.
+- En jeu : clique sur ta pioche (ou Espace) pour retourner une carte.
 
-La logique du jeu reste dans la classe Partie : cette fenêtre se contente
-d'afficher les cartes jouées à chaque tour.
+La logique du jeu reste dans la classe Partie : cette fenêtre affiche les
+pioches retournées et les cartes jouées à chaque tour.
 """
 
 import os
@@ -17,6 +18,7 @@ from partie import Partie
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 LOGO = os.path.join(DOSSIER, "logo_abd_game.png")
+DOS = os.path.join(DOSSIER, "cartes", "Dos.png")
 
 VERT_TAPIS = "#1e6b3a"
 BORDEAUX = "#7d0f23"
@@ -53,6 +55,7 @@ class FenetreBataille:
     def creer_menu(self):
         self.menu = tk.Frame(self.racine, bg=VERT_TAPIS)
         self.image_logo = tk.PhotoImage(file=LOGO)
+        self.petit_logo = self.image_logo.subsample(4)   # pour le coin de la table
         tk.Label(self.menu, image=self.image_logo, bg=VERT_TAPIS).pack(pady=(0, 30))
         self._bouton(self.menu, "Lancer une partie", self.lancer_partie).pack(pady=10)
         self._bouton(self.menu, "Quitter", self.racine.destroy).pack(pady=10)
@@ -89,38 +92,30 @@ class FenetreBataille:
 
     # ========================================================== ÉCRAN DE JEU
     def creer_ecran_jeu(self):
-        self.ecran_jeu = tk.Frame(self.racine, bg=VERT_TAPIS)
-        jeu = self.ecran_jeu
+        """La table de jeu : un Canvas sur tout l'écran."""
+        self.largeur = self.racine.winfo_screenwidth()
+        self.hauteur = self.racine.winfo_screenheight()
+        self.ecran_jeu = tk.Canvas(self.racine, width=self.largeur, height=self.hauteur,
+                                   bg=VERT_TAPIS, highlightthickness=0)
+        self.dos = tk.PhotoImage(file=DOS).subsample(self.reduction)
+        self.carte_l = 500 // self.reduction    # largeur d'une carte à l'écran
+        self.carte_h = 700 // self.reduction    # hauteur d'une carte à l'écran
 
-        # --- noms des joueurs + nombre de cartes
-        self.label_j1 = self._label(jeu, "", 18)
-        self.label_j2 = self._label(jeu, "", 18)
-        self.label_j1.grid(row=0, column=0, padx=40, pady=(0, 10))
-        self.label_j2.grid(row=0, column=1, padx=40, pady=(0, 10))
+        # Clic sur ta pioche (ou barre Espace) = retourner une carte
+        self.ecran_jeu.tag_bind("pioche_j1", "<Button-1>", lambda e: self.jouer_un_tour())
+        self.ecran_jeu.tag_bind("pioche_j1", "<Enter>",
+                                lambda e: self.ecran_jeu.config(cursor="hand2"))
+        self.ecran_jeu.tag_bind("pioche_j1", "<Leave>",
+                                lambda e: self.ecran_jeu.config(cursor=""))
+        self.racine.bind("<space>", lambda e: self.jouer_un_tour() if self.partie else None)
 
-        # --- emplacements des deux cartes jouées
-        self.carte_j1 = tk.Label(jeu, bg=VERT_TAPIS)
-        self.carte_j2 = tk.Label(jeu, bg=VERT_TAPIS)
-        self.carte_j1.grid(row=1, column=0, padx=40)
-        self.carte_j2.grid(row=1, column=1, padx=40)
-
-        # --- message du tour (qui gagne, bataille...)
-        self.message = self._label(jeu, "", 16)
-        self.message.grid(row=2, column=0, columnspan=2, pady=20)
-
-        # --- boutons
-        boutons = tk.Frame(jeu, bg=VERT_TAPIS)
-        boutons.grid(row=3, column=0, columnspan=2)
-        self.bouton_tour = self._bouton(boutons, "Jouer un tour", self.jouer_un_tour, 14)
+        # Boutons en bas de l'écran
+        boutons = tk.Frame(self.ecran_jeu, bg=VERT_TAPIS)
         self.bouton_auto = self._bouton(boutons, "Lecture auto", self.basculer_auto, 14)
-        self.bouton_tour.pack(side="left", padx=8)
         self.bouton_auto.pack(side="left", padx=8)
         self._bouton(boutons, "Nouvelle partie", self.nouvelle_partie, 14).pack(side="left", padx=8)
         self._bouton(boutons, "Menu", self.afficher_menu, 14).pack(side="left", padx=8)
-
-    def _label(self, parent, texte, taille):
-        return tk.Label(parent, text=texte, bg=VERT_TAPIS, fg="white",
-                        font=("Arial", taille, "bold"))
+        self.boutons = boutons
 
     def image(self, carte):
         """Charge (une seule fois) l'image réduite d'une carte."""
@@ -132,28 +127,74 @@ class FenetreBataille:
     def nouvelle_partie(self):
         self.auto = False
         self.bouton_auto.config(text="Lecture auto")
-        self.partie = Partie("Joueur 1", "Joueur 2")
-        for emplacement in (self.carte_j1, self.carte_j2):
-            emplacement.config(image="", text="?", fg="white", font=("Arial", 40),
-                               width=8, height=4)
-        self.bouton_tour.config(state="normal")
-        self.message.config(text="Clique sur « Jouer un tour » pour commencer.")
-        self.mettre_a_jour_scores()
+        self.partie = Partie("Toi", "Ordinateur")
+        self.dernier_tour = None
+        self.message = "Clique sur ta pioche (ou Espace) pour retourner une carte."
+        self.dessiner_table()
 
-    def mettre_a_jour_scores(self):
+    # ------------------------------------------------------------- dessin
+    def dessiner_table(self):
+        """Redessine toute la table : les deux pioches, les cartes jouées, le message."""
+        c = self.ecran_jeu
+        c.delete("all")
+        x_pioche = self.largeur * 0.30           # colonne des pioches
+        x_jeu = self.largeur * 0.55              # colonne des cartes retournées
+        y_ordi = self.hauteur * 0.27             # ligne de l'ordinateur (en haut)
+        y_toi = self.hauteur * 0.70              # ligne du joueur (en bas)
+
         j1, j2 = self.partie.joueur1, self.partie.joueur2
-        self.label_j1.config(text=f"{j1.nom} : {j1.nombre_cartes()} cartes")
-        self.label_j2.config(text=f"{j2.nom} : {j2.nombre_cartes()} cartes")
+        self.dessiner_pioche(x_pioche, y_ordi, j2, "pioche_j2")
+        self.dessiner_pioche(x_pioche, y_toi, j1, "pioche_j1")
 
+        # Cartes retournées au dernier tour (ou emplacements vides)
+        tour = self.dernier_tour
+        for y, carte in ((y_ordi, tour.carte_joueur2 if tour else None),
+                         (y_toi, tour.carte_joueur1 if tour else None)):
+            if carte is None:
+                self.emplacement_vide(x_jeu, y)
+            else:
+                c.create_image(x_jeu, y, image=self.image(carte))
+
+        # Noms des joueurs
+        police = ("Arial", 20, "bold")
+        c.create_text(x_jeu + self.carte_l, y_ordi, text=j2.nom, fill="white",
+                      font=police, anchor="w")
+        c.create_text(x_jeu + self.carte_l, y_toi, text=j1.nom, fill=OR,
+                      font=police, anchor="w")
+
+        # Message au centre de la table
+        c.create_text(self.largeur / 2, self.hauteur * 0.485, text=self.message,
+                      fill="white", font=("Arial", 18, "bold"))
+
+        # Petit logo en haut à gauche + boutons en bas
+        c.create_image(20, 20, image=self.petit_logo, anchor="nw")
+        c.create_window(self.largeur / 2, self.hauteur - 40, window=self.boutons)
+
+    def dessiner_pioche(self, x, y, joueur, tag):
+        """Dessine le deck retourné d'un joueur : une pile de dos de cartes."""
+        n = joueur.nombre_cartes()
+        if n == 0:
+            self.emplacement_vide(x, y)
+        else:
+            epaisseur = min(8, (n + 3) // 4)     # plus il y a de cartes, plus la pile est haute
+            for i in range(epaisseur):
+                self.ecran_jeu.create_image(x - 2 * i, y - 2 * i, image=self.dos, tags=tag)
+        self.ecran_jeu.create_text(x, y + self.carte_h / 2 + 22, text=f"{n} cartes",
+                                   fill="white", font=("Arial", 16, "bold"))
+
+    def emplacement_vide(self, x, y):
+        """Rectangle en pointillés là où il n'y a pas de carte."""
+        l, h = self.carte_l / 2, self.carte_h / 2
+        self.ecran_jeu.create_rectangle(x - l, y - h, x + l, y + h, outline="white",
+                                        dash=(6, 4), width=2)
+
+    # ------------------------------------------------------------- tours
     def jouer_un_tour(self):
-        if self.partie.est_terminee():
+        """Les deux joueurs retournent la carte du dessus de leur pioche."""
+        if not self.ecran_jeu.winfo_ismapped() or self.partie.est_terminee():
             return
         resultat = self.partie.jouer_tour()
-
-        # Affiche les deux premières cartes posées pendant ce tour
-        for emplacement, carte in ((self.carte_j1, resultat.carte_joueur1),
-                                   (self.carte_j2, resultat.carte_joueur2)):
-            emplacement.config(image=self.image(carte), text="", width=0, height=0)
+        self.dernier_tour = resultat
 
         texte = f"Tour {resultat.numero} : "
         if resultat.nb_batailles:
@@ -162,19 +203,23 @@ class FenetreBataille:
             texte += "égalité parfaite."
         else:
             texte += f"{resultat.gagnant.nom} gagne {resultat.nb_cartes_gagnees} cartes."
-        self.message.config(text=texte)
-        self.mettre_a_jour_scores()
+        self.message = texte
 
         if self.partie.est_terminee():
             self.afficher_fin()
+        self.dessiner_table()
 
     def afficher_fin(self):
         self.auto = False
         self.bouton_auto.config(text="Lecture auto")
-        self.bouton_tour.config(state="disabled")
         gagnant = self.partie.gagnant()
-        fin = "Match nul !" if gagnant is None else f"{gagnant.nom} remporte la partie !"
-        self.message.config(text=f"Fin après {self.partie.numero_tour} tours. {fin}")
+        if gagnant is None:
+            fin = "Match nul !"
+        elif gagnant is self.partie.joueur1:
+            fin = "BRAVO, tu as gagné !"
+        else:
+            fin = "L'ordinateur a gagné..."
+        self.message = f"Fin après {self.partie.numero_tour} tours. {fin}"
 
     def basculer_auto(self):
         """Démarre ou arrête la lecture automatique des tours."""
