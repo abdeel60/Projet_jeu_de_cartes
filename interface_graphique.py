@@ -25,6 +25,8 @@ VERT_TAPIS = "#1e6b3a"
 BORDEAUX = "#7d0f23"
 OR = "#d4a83c"
 DELAI_AUTO = 300       # millisecondes entre deux tours en mode automatique
+ETAPES_ANIMATION = 15  # nombre de petits déplacements pour la carte de l'ordinateur
+DELAI_ANIMATION = 20   # millisecondes entre deux déplacements
 
 
 class FenetreBataille:
@@ -110,6 +112,7 @@ class FenetreBataille:
 
         # Glisser-déposer : on prend une carte sur sa pioche et on la pose
         self.carte_glissee = None                # carte en train d'être déplacée
+        self.animation = False                   # True pendant que l'ordinateur pose sa carte
         self.ecran_jeu.tag_bind("pioche_j1", "<ButtonPress-1>", self.prendre_carte)
         self.ecran_jeu.bind("<B1-Motion>", self.deplacer_carte)
         self.ecran_jeu.bind("<ButtonRelease-1>", self.lacher_carte)
@@ -119,7 +122,8 @@ class FenetreBataille:
         self.ecran_jeu.tag_bind("pioche_j1", "<Leave>",
                                 lambda e: self.ecran_jeu.config(cursor=""))
         # La barre Espace joue directement un tour (sans glisser)
-        self.racine.bind("<space>", lambda e: self.jouer_un_tour() if self.partie else None)
+        self.racine.bind("<space>",
+                         lambda e: self.jouer_un_tour() if self.partie and not self.animation else None)
 
         # Boutons en bas de l'écran
         boutons = tk.Frame(self.ecran_jeu, bg=VERT_TAPIS)
@@ -142,6 +146,7 @@ class FenetreBataille:
         self.partie = Partie("Toi", "Ordinateur")
         self.dernier_tour = None
         self.carte_glissee = None
+        self.animation = False
         self.message = ("Fais glisser une carte de ta pioche vers l'emplacement "
                         "à côté (ou appuie sur Espace).")
         self.dessiner_table()
@@ -149,7 +154,7 @@ class FenetreBataille:
     # ---------------------------------------------------- glisser-déposer
     def prendre_carte(self, evenement):
         """Appui sur ta pioche : une carte face cachée se détache du deck."""
-        if self.auto or self.partie.est_terminee():
+        if self.auto or self.animation or self.partie.est_terminee():
             return
         self.carte_glissee = self.ecran_jeu.create_image(
             self.x_pioche, self.y_toi, image=self.dos)
@@ -168,15 +173,38 @@ class FenetreBataille:
         if self.carte_glissee is None:
             return
         x, y = evenement.x - self.ecart[0], evenement.y - self.ecart[1]
-        self.ecran_jeu.delete(self.carte_glissee)
+        carte = self.carte_glissee
         self.carte_glissee = None
         bien_posee = (abs(x - self.x_jeu) < self.carte_l * 0.6
                       and abs(y - self.y_toi) < self.carte_h * 0.6)
         if bien_posee:
-            self.jouer_un_tour()
+            # Ta carte se cale sur l'emplacement, puis l'ordinateur pose la sienne
+            self.ecran_jeu.coords(carte, self.x_jeu, self.y_toi)
+            self.animer_ordinateur()
         else:
+            self.ecran_jeu.delete(carte)
             self.message = "Pose ta carte sur l'emplacement à côté de ta pioche."
             self.dessiner_table()
+
+    # ------------------------------------------- animation de l'ordinateur
+    def animer_ordinateur(self):
+        """L'ordinateur fait glisser sa carte de sa pioche vers son emplacement."""
+        self.animation = True
+        carte = self.ecran_jeu.create_image(self.x_pioche, self.y_ordi, image=self.dos)
+        # distance à parcourir à chaque petite étape
+        pas_x = (self.x_jeu - self.x_pioche) / ETAPES_ANIMATION
+        self.deplacer_petit_a_petit(carte, pas_x, ETAPES_ANIMATION)
+
+    def deplacer_petit_a_petit(self, carte, pas_x, etapes_restantes):
+        """Avance la carte d'un petit pas, puis recommence un peu plus tard."""
+        if etapes_restantes > 0:
+            self.ecran_jeu.move(carte, pas_x, 0)
+            self.racine.after(DELAI_ANIMATION, self.deplacer_petit_a_petit,
+                              carte, pas_x, etapes_restantes - 1)
+        else:
+            # Arrivée : les deux cartes se retournent et le tour est joué
+            self.animation = False
+            self.jouer_un_tour()
 
     # ------------------------------------------------------------- dessin
     def dessiner_table(self):
