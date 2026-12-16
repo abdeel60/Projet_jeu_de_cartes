@@ -2,80 +2,140 @@
 
 Lancer : python interface_graphique.py
 
+- Le jeu s'ouvre en plein écran sur le menu ABD GAME.
+- Échap : revenir au menu (ou quitter depuis le menu).
+- F11 : activer / désactiver le plein écran.
+
 La logique du jeu reste dans la classe Partie : cette fenêtre se contente
 d'afficher les cartes jouées à chaque tour.
 """
 
+import os
 import tkinter as tk
 
 from partie import Partie
 
-REDUCTION = 3          # les images font 500x700 : on les divise par 3 pour l'écran
+DOSSIER = os.path.dirname(os.path.abspath(__file__))
+LOGO = os.path.join(DOSSIER, "logo_abd_game.png")
+
 VERT_TAPIS = "#1e6b3a"
+BORDEAUX = "#7d0f23"
+OR = "#d4a83c"
 DELAI_AUTO = 300       # millisecondes entre deux tours en mode automatique
 
 
 class FenetreBataille:
-    """La fenêtre du jeu : deux cartes, les scores et des boutons."""
+    """La fenêtre du jeu : un menu d'accueil puis l'écran de jeu."""
 
     def __init__(self, racine):
         self.racine = racine
-        self.racine.title("Jeu de la bataille")
+        self.racine.title("ABD GAME - Jeu de la bataille")
         self.racine.configure(bg=VERT_TAPIS)
+
+        # Plein écran dès le lancement
+        self.plein_ecran = True
+        self.racine.attributes("-fullscreen", True)
+        self.racine.bind("<F11>", self.basculer_plein_ecran)
+        self.racine.bind("<Escape>", self.touche_echap)
+
+        # Les images 500x700 sont réduites selon la hauteur de l'écran
+        self.reduction = 2 if self.racine.winfo_screenheight() >= 1000 else 3
+
         self.images = {}        # cache des images déjà chargées
         self.auto = False       # True quand la partie se joue toute seule
         self.partie = None
 
-        # --- noms des joueurs + nombre de cartes
-        self.label_j1 = self._label("", 14)
-        self.label_j2 = self._label("", 14)
-        self.label_j1.grid(row=0, column=0, padx=20, pady=(15, 5))
-        self.label_j2.grid(row=0, column=1, padx=20, pady=(15, 5))
+        self.creer_menu()
+        self.creer_ecran_jeu()
+        self.afficher_menu()
 
-        # --- emplacements des deux cartes jouées
-        self.carte_j1 = tk.Label(racine, bg=VERT_TAPIS)
-        self.carte_j2 = tk.Label(racine, bg=VERT_TAPIS)
-        self.carte_j1.grid(row=1, column=0, padx=20)
-        self.carte_j2.grid(row=1, column=1, padx=20)
+    # ================================================================ MENU
+    def creer_menu(self):
+        self.menu = tk.Frame(self.racine, bg=VERT_TAPIS)
+        self.image_logo = tk.PhotoImage(file=LOGO)
+        tk.Label(self.menu, image=self.image_logo, bg=VERT_TAPIS).pack(pady=(0, 30))
+        self._bouton(self.menu, "Lancer une partie", self.lancer_partie).pack(pady=10)
+        self._bouton(self.menu, "Quitter", self.racine.destroy).pack(pady=10)
+        tk.Label(self.menu, text="Échap : menu / quitter     F11 : plein écran",
+                 bg=VERT_TAPIS, fg="white", font=("Arial", 11)).pack(pady=(30, 0))
 
-        # --- message du tour (qui gagne, bataille...)
-        self.message = self._label("", 13)
-        self.message.grid(row=2, column=0, columnspan=2, pady=10)
+    def _bouton(self, parent, texte, action, largeur=20):
+        """Bouton aux couleurs ABD GAME."""
+        return tk.Button(parent, text=texte, command=action, width=largeur,
+                         font=("Arial", 16, "bold"), bg=BORDEAUX, fg=OR,
+                         activebackground=OR, activeforeground=BORDEAUX,
+                         relief="flat", cursor="hand2")
 
-        # --- boutons
-        boutons = tk.Frame(racine, bg=VERT_TAPIS)
-        boutons.grid(row=3, column=0, columnspan=2, pady=(0, 15))
-        self.bouton_tour = tk.Button(boutons, text="Jouer un tour", width=14,
-                                     command=self.jouer_un_tour)
-        self.bouton_auto = tk.Button(boutons, text="Lecture auto", width=14,
-                                     command=self.basculer_auto)
-        bouton_nouvelle = tk.Button(boutons, text="Nouvelle partie", width=14,
-                                    command=self.nouvelle_partie)
-        self.bouton_tour.pack(side="left", padx=5)
-        self.bouton_auto.pack(side="left", padx=5)
-        bouton_nouvelle.pack(side="left", padx=5)
+    def afficher_menu(self):
+        self.auto = False
+        self.ecran_jeu.place_forget()
+        self.menu.place(relx=0.5, rely=0.5, anchor="center")
 
+    def lancer_partie(self):
+        self.menu.place_forget()
+        self.ecran_jeu.place(relx=0.5, rely=0.5, anchor="center")
         self.nouvelle_partie()
 
-    def _label(self, texte, taille):
-        return tk.Label(self.racine, text=texte, bg=VERT_TAPIS, fg="white",
+    def touche_echap(self, _evenement=None):
+        """Échap : retour au menu pendant une partie, sinon on quitte."""
+        if self.menu.winfo_ismapped():
+            self.racine.destroy()
+        else:
+            self.afficher_menu()
+
+    def basculer_plein_ecran(self, _evenement=None):
+        self.plein_ecran = not self.plein_ecran
+        self.racine.attributes("-fullscreen", self.plein_ecran)
+
+    # ========================================================== ÉCRAN DE JEU
+    def creer_ecran_jeu(self):
+        self.ecran_jeu = tk.Frame(self.racine, bg=VERT_TAPIS)
+        jeu = self.ecran_jeu
+
+        # --- noms des joueurs + nombre de cartes
+        self.label_j1 = self._label(jeu, "", 18)
+        self.label_j2 = self._label(jeu, "", 18)
+        self.label_j1.grid(row=0, column=0, padx=40, pady=(0, 10))
+        self.label_j2.grid(row=0, column=1, padx=40, pady=(0, 10))
+
+        # --- emplacements des deux cartes jouées
+        self.carte_j1 = tk.Label(jeu, bg=VERT_TAPIS)
+        self.carte_j2 = tk.Label(jeu, bg=VERT_TAPIS)
+        self.carte_j1.grid(row=1, column=0, padx=40)
+        self.carte_j2.grid(row=1, column=1, padx=40)
+
+        # --- message du tour (qui gagne, bataille...)
+        self.message = self._label(jeu, "", 16)
+        self.message.grid(row=2, column=0, columnspan=2, pady=20)
+
+        # --- boutons
+        boutons = tk.Frame(jeu, bg=VERT_TAPIS)
+        boutons.grid(row=3, column=0, columnspan=2)
+        self.bouton_tour = self._bouton(boutons, "Jouer un tour", self.jouer_un_tour, 14)
+        self.bouton_auto = self._bouton(boutons, "Lecture auto", self.basculer_auto, 14)
+        self.bouton_tour.pack(side="left", padx=8)
+        self.bouton_auto.pack(side="left", padx=8)
+        self._bouton(boutons, "Nouvelle partie", self.nouvelle_partie, 14).pack(side="left", padx=8)
+        self._bouton(boutons, "Menu", self.afficher_menu, 14).pack(side="left", padx=8)
+
+    def _label(self, parent, texte, taille):
+        return tk.Label(parent, text=texte, bg=VERT_TAPIS, fg="white",
                         font=("Arial", taille, "bold"))
 
     def image(self, carte):
         """Charge (une seule fois) l'image réduite d'une carte."""
         chemin = carte.chemin_image()
         if chemin not in self.images:
-            self.images[chemin] = tk.PhotoImage(file=chemin).subsample(REDUCTION)
+            self.images[chemin] = tk.PhotoImage(file=chemin).subsample(self.reduction)
         return self.images[chemin]
 
     def nouvelle_partie(self):
         self.auto = False
         self.bouton_auto.config(text="Lecture auto")
         self.partie = Partie("Joueur 1", "Joueur 2")
-        self.carte_j1.config(image="", text="?", fg="white", font=("Arial", 40),
-                             width=8, height=4)
-        self.carte_j2.config(image="", text="?", fg="white", font=("Arial", 40),
-                             width=8, height=4)
+        for emplacement in (self.carte_j1, self.carte_j2):
+            emplacement.config(image="", text="?", fg="white", font=("Arial", 40),
+                               width=8, height=4)
         self.bouton_tour.config(state="normal")
         self.message.config(text="Clique sur « Jouer un tour » pour commencer.")
         self.mettre_a_jour_scores()
