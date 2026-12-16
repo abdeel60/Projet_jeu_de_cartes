@@ -49,6 +49,13 @@ class TestBataille(unittest.TestCase):
         par_couleur = {c: sum(1 for k in cartes if k.couleur == c) for c in COULEURS}
         self.verifier("T1", "13 cartes par couleur", {c: 13 for c in COULEURS}, par_couleur)
 
+    def test_t1_images_des_cartes(self):
+        paquet = Paquet()
+        existantes = sum(1 for c in paquet.cartes if os.path.isfile(c.chemin_image()))
+        self.verifier("T1", "chaque carte a son image dans cartes/", 52, existantes)
+        self.verifier("T1", "nom de l'image de la Dame de cœur", "Dame de Coeur.png",
+                      Carte("cœur", 12).nom_image())
+
     # ---------------------------------------------------------------- T2
     def test_t2_distribution(self):
         paquet = Paquet()
