@@ -20,6 +20,7 @@ RESULTATS = []  # (identifiant, description, attendu, obtenu, verdict)
 
 
 def carte(valeur, couleur="cœur"):
+    """Raccourci pour créer une carte dans les tests."""
     return Carte(couleur, valeur)
 
 
@@ -34,8 +35,10 @@ def partie_avec_mains(main1, main2):
 
 
 class TestBataille(unittest.TestCase):
+    """Tests T1 à T7 du plan de tests du cahier des charges."""
 
     def verifier(self, identifiant, description, attendu, obtenu):
+        """Compare attendu et obtenu, et garde la ligne pour le tableau des résultats."""
         verdict = "OK" if attendu == obtenu else "ÉCHEC"
         RESULTATS.append((identifiant, description, attendu, obtenu, verdict))
         self.assertEqual(attendu, obtenu, f"{identifiant} : {description}")
@@ -162,6 +165,7 @@ class TestBataille(unittest.TestCase):
 
 
 def afficher_tableau():
+    """Affiche le tableau attendu / obtenu / verdict de tous les tests."""
     print("=" * 70)
     print("RÉSULTATS DES TESTS")
     print("=" * 70)

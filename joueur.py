@@ -40,9 +40,11 @@ class Joueur:
         return cartes
 
     def a_des_cartes(self):
+        """Renvoie True s'il reste au moins une carte au joueur."""
         return len(self._main) > 0
 
     def nombre_cartes(self):
+        """Renvoie le nombre de cartes dans la pile du joueur."""
         return len(self._main)
 
     def __str__(self):

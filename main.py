@@ -13,6 +13,7 @@ from partie import Partie
 
 
 def lire_arguments():
+    """Lit les options de la ligne de commande (--graine, --limite, --pas-a-pas)."""
     parseur = argparse.ArgumentParser(description="Jeu de bataille (52 cartes, 2 joueurs)")
     parseur.add_argument("--graine", type=int, default=None,
                          help="graine du mélange, pour rejouer exactement la même partie")
@@ -49,6 +50,7 @@ def decrire_tour(partie, resultat):
 
 
 def afficher_fin(partie):
+    """Affiche le bilan de fin de partie et le gagnant."""
     gagnant = partie.gagnant()
     print()
     print("=" * 60)
@@ -66,6 +68,7 @@ def afficher_fin(partie):
 
 
 def main():
+    """Point d'entrée : demande les noms, crée la partie et l'affiche tour par tour."""
     arguments = lire_arguments()
     nom1 = demander_nom("Joueur 1")
     nom2 = demander_nom("Joueur 2") if nom1 != "Joueur 2" else "Joueur 1"
@@ -77,6 +80,7 @@ def main():
     print("=" * 60)
 
     def afficher(resultat):
+        """Affiche un tour (et attend Entrée en mode pas à pas)."""
         print(decrire_tour(partie, resultat))
         if arguments.pas_a_pas and not partie.est_terminee():
             input()

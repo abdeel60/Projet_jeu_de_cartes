@@ -140,9 +140,11 @@ class Partie:
 
     # ------------------------------------------------------------ fin de partie
     def limite_atteinte(self):
+        """Renvoie True si le nombre maximal de tours est atteint."""
         return self._numero_tour >= self._limite_tours
 
     def est_terminee(self):
+        """Renvoie True si la partie est finie (plus de cartes, forfait, nulle ou limite)."""
         return (self._nulle
                 or self._forfait is not None
                 or not self._joueur1.a_des_cartes()

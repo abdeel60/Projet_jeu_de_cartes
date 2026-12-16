@@ -39,6 +39,7 @@ class Paquet:
             destinataire = joueur2 if destinataire is joueur1 else joueur1
 
     def taille(self):
+        """Renvoie le nombre de cartes encore dans le paquet."""
         return len(self._cartes)
 
     @property

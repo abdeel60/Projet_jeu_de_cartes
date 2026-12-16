@@ -56,6 +56,7 @@ class FenetreBataille:
 
     # ================================================================ MENU
     def creer_menu(self):
+        """Construit le menu d'accueil : logo et boutons."""
         self.menu = tk.Frame(self.racine, bg=VERT_TAPIS)
         self.image_logo = tk.PhotoImage(file=LOGO)
         self.petit_logo = self.image_logo.subsample(4)   # pour le coin de la table
@@ -73,11 +74,13 @@ class FenetreBataille:
                          relief="flat", cursor="hand2")
 
     def afficher_menu(self):
+        """Cache la table de jeu et affiche le menu."""
         self.auto = False
         self.ecran_jeu.place_forget()
         self.menu.place(relx=0.5, rely=0.5, anchor="center")
 
     def lancer_partie(self):
+        """Quitte le menu et démarre une nouvelle partie."""
         self.menu.place_forget()
         self.ecran_jeu.place(relx=0.5, rely=0.5, anchor="center")
         self.nouvelle_partie()
@@ -90,6 +93,7 @@ class FenetreBataille:
             self.afficher_menu()
 
     def basculer_plein_ecran(self, _evenement=None):
+        """Active ou désactive le plein écran (touche F11)."""
         self.plein_ecran = not self.plein_ecran
         self.racine.attributes("-fullscreen", self.plein_ecran)
 
@@ -141,6 +145,7 @@ class FenetreBataille:
         return self.images[chemin]
 
     def nouvelle_partie(self):
+        """Crée une nouvelle partie et redessine la table."""
         self.auto = False
         self.bouton_auto.config(text="Lecture auto")
         self.partie = Partie("Toi", "Ordinateur")
@@ -282,6 +287,7 @@ class FenetreBataille:
         self.dessiner_table()
 
     def afficher_fin(self):
+        """Prépare le message de fin et arrête la lecture automatique."""
         self.auto = False
         self.bouton_auto.config(text="Lecture auto")
         gagnant = self.partie.gagnant()
@@ -303,6 +309,7 @@ class FenetreBataille:
             self.tour_auto()
 
     def tour_auto(self):
+        """Joue un tour puis se reprogramme tant que la lecture auto est active."""
         if self.auto and not self.partie.est_terminee():
             self.jouer_un_tour()
             self.racine.after(DELAI_AUTO, self.tour_auto)
