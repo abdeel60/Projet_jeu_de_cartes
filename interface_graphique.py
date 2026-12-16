@@ -5,7 +5,8 @@ Lancer : python interface_graphique.py
 - Le jeu s'ouvre en plein écran sur le menu ABD GAME.
 - Échap : revenir au menu (ou quitter depuis le menu).
 - F11 : activer / désactiver le plein écran.
-- En jeu : clique sur ta pioche (ou Espace) pour retourner une carte.
+- En jeu : fais glisser une carte de ta pioche vers l'emplacement à côté
+  (ou appuie sur Espace) pour jouer un tour.
 
 La logique du jeu reste dans la classe Partie : cette fenêtre affiche les
 pioches retournées et les cartes jouées à chaque tour.
@@ -101,12 +102,23 @@ class FenetreBataille:
         self.carte_l = 500 // self.reduction    # largeur d'une carte à l'écran
         self.carte_h = 700 // self.reduction    # hauteur d'une carte à l'écran
 
-        # Clic sur ta pioche (ou barre Espace) = retourner une carte
-        self.ecran_jeu.tag_bind("pioche_j1", "<Button-1>", lambda e: self.jouer_un_tour())
+        # Positions sur la table
+        self.x_pioche = self.largeur * 0.30      # colonne des pioches
+        self.x_jeu = self.largeur * 0.55         # colonne des cartes retournées
+        self.y_ordi = self.hauteur * 0.27        # ligne de l'ordinateur (en haut)
+        self.y_toi = self.hauteur * 0.70         # ligne du joueur (en bas)
+
+        # Glisser-déposer : on prend une carte sur sa pioche et on la pose
+        self.carte_glissee = None                # carte en train d'être déplacée
+        self.ecran_jeu.tag_bind("pioche_j1", "<ButtonPress-1>", self.prendre_carte)
+        self.ecran_jeu.bind("<B1-Motion>", self.deplacer_carte)
+        self.ecran_jeu.bind("<ButtonRelease-1>", self.lacher_carte)
+        # Main au survol de ta pioche
         self.ecran_jeu.tag_bind("pioche_j1", "<Enter>",
                                 lambda e: self.ecran_jeu.config(cursor="hand2"))
         self.ecran_jeu.tag_bind("pioche_j1", "<Leave>",
                                 lambda e: self.ecran_jeu.config(cursor=""))
+        # La barre Espace joue directement un tour (sans glisser)
         self.racine.bind("<space>", lambda e: self.jouer_un_tour() if self.partie else None)
 
         # Boutons en bas de l'écran
@@ -129,18 +141,50 @@ class FenetreBataille:
         self.bouton_auto.config(text="Lecture auto")
         self.partie = Partie("Toi", "Ordinateur")
         self.dernier_tour = None
-        self.message = "Clique sur ta pioche (ou Espace) pour retourner une carte."
+        self.carte_glissee = None
+        self.message = ("Fais glisser une carte de ta pioche vers l'emplacement "
+                        "à côté (ou appuie sur Espace).")
         self.dessiner_table()
+
+    # ---------------------------------------------------- glisser-déposer
+    def prendre_carte(self, evenement):
+        """Appui sur ta pioche : une carte face cachée se détache du deck."""
+        if self.auto or self.partie.est_terminee():
+            return
+        self.carte_glissee = self.ecran_jeu.create_image(
+            self.x_pioche, self.y_toi, image=self.dos)
+        # écart entre la souris et le centre de la carte, pour qu'elle ne « saute » pas
+        self.ecart = (evenement.x - self.x_pioche, evenement.y - self.y_toi)
+
+    def deplacer_carte(self, evenement):
+        """La carte suit la souris."""
+        if self.carte_glissee is None:
+            return
+        self.ecran_jeu.coords(self.carte_glissee,
+                              evenement.x - self.ecart[0], evenement.y - self.ecart[1])
+
+    def lacher_carte(self, evenement):
+        """On lâche la carte : posée sur l'emplacement = on joue, sinon elle revient."""
+        if self.carte_glissee is None:
+            return
+        x, y = evenement.x - self.ecart[0], evenement.y - self.ecart[1]
+        self.ecran_jeu.delete(self.carte_glissee)
+        self.carte_glissee = None
+        bien_posee = (abs(x - self.x_jeu) < self.carte_l * 0.6
+                      and abs(y - self.y_toi) < self.carte_h * 0.6)
+        if bien_posee:
+            self.jouer_un_tour()
+        else:
+            self.message = "Pose ta carte sur l'emplacement à côté de ta pioche."
+            self.dessiner_table()
 
     # ------------------------------------------------------------- dessin
     def dessiner_table(self):
         """Redessine toute la table : les deux pioches, les cartes jouées, le message."""
         c = self.ecran_jeu
         c.delete("all")
-        x_pioche = self.largeur * 0.30           # colonne des pioches
-        x_jeu = self.largeur * 0.55              # colonne des cartes retournées
-        y_ordi = self.hauteur * 0.27             # ligne de l'ordinateur (en haut)
-        y_toi = self.hauteur * 0.70              # ligne du joueur (en bas)
+        x_pioche, x_jeu = self.x_pioche, self.x_jeu
+        y_ordi, y_toi = self.y_ordi, self.y_toi
 
         j1, j2 = self.partie.joueur1, self.partie.joueur2
         self.dessiner_pioche(x_pioche, y_ordi, j2, "pioche_j2")
